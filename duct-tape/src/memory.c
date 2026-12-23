@@ -73,7 +73,11 @@ int snprintf(char* buffer, size_t size, const char* format, ...);
 
 #define MAP_FAILED ((void*)-1)
 
+#if defined(__ANDROID__)
+#define _SC_PAGESIZE 0x0027
+#else
 #define _SC_PAGESIZE 30
+#endif
 
 #define MFD_CLOEXEC 0x1
 #define MFD_ALLOW_SEALING 0x2
