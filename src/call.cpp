@@ -34,6 +34,9 @@
 #include <sys/fcntl.h>
 #include <sys/syscall.h>
 #include <sys/mman.h>
+#if defined(__ANDROID__) && __ANDROID_API__ < 30
+extern "C" int memfd_create(const char* name, unsigned int flags); // src/startup/android-memfd.c
+#endif
 #include <sys/random.h>
 #include <darlingserver/mach-sq.h>
 #include <darlingserver/rpc-ring-lane.hpp>

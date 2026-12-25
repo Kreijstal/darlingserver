@@ -207,6 +207,7 @@ if (DSERVER_BIONIC)
 	find_library(LIBUCONTEXT ucontext REQUIRED)
 	find_library(LIBSEMAPHORE android-posix-semaphore REQUIRED)
 	target_link_libraries(darlingserver PRIVATE ${LIBUCONTEXT} ${LIBSEMAPHORE})
+	target_sources(darlingserver PRIVATE ${CMAKE_SOURCE_DIR}/src/startup/android-memfd.c)
 endif()
 
 target_compile_options(darlingserver PRIVATE

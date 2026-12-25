@@ -52,9 +52,15 @@
 #include <sysexits.h>
 #include <grp.h>
 #include <vector>
-#include <execinfo.h>
+#if __has_include(<execinfo.h>) && (!defined(__ANDROID__) || __ANDROID_API__ >= 33)
+	#include <execinfo.h>
+	#define DSERVER_HAS_BACKTRACE 1
+#else
+	#define DSERVER_HAS_BACKTRACE 0
+#endif
 
 #include <darling-config.h>
+#include "../../../startup/android-syscalls.h"
 
 #include <darlingserver/server.hpp>
 #include <darlingserver/config.hpp>
@@ -417,11 +423,13 @@ static void evidenceLine(const char* what, int sig, const siginfo_t* si) {
 
 static void evidenceFatal(int sig, siginfo_t* si, void*) {
 	evidenceLine("fatal signal", sig, si);
+#if DSERVER_HAS_BACKTRACE
 	void* frames[64];
 	int n = backtrace(frames, 64);
 	if (g_evidenceFd >= 0) {
 		backtrace_symbols_fd(frames, n, g_evidenceFd);
 	}
+#endif
 	signal(sig, SIG_DFL);
 	// a fault the kernel raised (SEGV, BUS, ILL, FPE) happens again on return, now with the default action (the core
 	// shows where); everything else (abort()'s raise, a kill, a breakpoint trap or a seccomp SIGSYS, which would not
@@ -459,9 +467,11 @@ static void leaveEvidence(const char* prefix) {
 	dup2(g_evidenceFd, STDERR_FILENO);
 	setvbuf(stdout, NULL, _IOLBF, 0);
 
+#if DSERVER_HAS_BACKTRACE
 	// backtrace() loads libgcc on its first call: not in a signal handler
 	void* warm[1];
 	backtrace(warm, 1);
+#endif
 
 	// the handlers run on their own stack on this (the epoll) thread: a microthread's stack overflow is reported too
 	static char altStack[64 * 1024];
@@ -477,11 +487,18 @@ static void leaveEvidence(const char* prefix) {
 	for (int sig: { SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT, SIGSYS, SIGTRAP }) {
 		sigaction(sig, &sa, NULL);
 	}
+	// not fatal in an Android app
+	darlingAnswerRefusedSyscalls();
 	sa.sa_sigaction = evidenceTerminating;
 	for (int sig: { SIGTERM, SIGINT, SIGHUP, SIGQUIT, SIGALRM, SIGVTALRM, SIGXCPU, SIGXFSZ, SIGUSR2, SIGPWR, SIGSTKFLT }) {
 		sigaction(sig, &sa, NULL);
 	}
+#if defined(__ANDROID__)
+	// no on_exit(): the line goes without the status
+	atexit([] { evidenceWrite("darlingserver: exit\n"); });
+#else
 	on_exit(evidenceExit, NULL);
+#endif
 }
 
 void spawnLaunchd(const char* prefix)
@@ -1329,6 +1346,8 @@ int main(int argc, char** argv) {
 	int pipefd = -1;
 	bool fix_permissions = false;
 	pid_t launchdGlobalPID = -1;
+
+	darlingAnswerRefusedSyscalls();
 
 	// The launcher recognizes a running server by its name, and in an Android
 	// app this file is libdarlingserver.so.

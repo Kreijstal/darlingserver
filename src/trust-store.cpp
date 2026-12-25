@@ -176,7 +176,14 @@ bool DarlingServer::TrustStore::isProtected(const std::string& path, std::string
 			error = "cannot examine " + current + ": " + strerror(errno);
 			return false;
 		}
-		if (st.st_uid == self || faccessat(AT_FDCWD, current.c_str(), W_OK, AT_EACCESS) == 0) {
+		bool writable = faccessat(AT_FDCWD, current.c_str(), W_OK, AT_EACCESS) == 0;
+#if defined(__ANDROID__)
+		// Bionic refuses AT_EACCESS; the server's real and effective ids are the same there.
+		if (!writable && errno == EINVAL) {
+			writable = access(current.c_str(), W_OK) == 0;
+		}
+#endif
+		if (st.st_uid == self || writable) {
 			error = current + " can be changed by darlingserver's own user, so it cannot protect the trust store";
 			return false;
 		}
